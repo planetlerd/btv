@@ -113,7 +113,7 @@ def write_plasma_scheme(preset: dict, accent_rgb, on_accent_rgb, canvas_rgb, car
                 cp[sec]["BackgroundNormal"] = accent_s
                 cp[sec]["ForegroundNormal"] = on_accent_s
                 cp[sec]["ForegroundActive"] = on_accent_s
-            elif sec in ("Colors:Button", "Colors:Header", "Colors:Tooltip", "Colors:Complementary"):
+            elif sec in ("Colors:Button", "Colors:Header", "Colors:Header][Inactive", "Colors:Tooltip", "Colors:Complementary", "Colors:Window"):
                 cp[sec]["ForegroundActive"] = focus_s
 
     cp["WM"]["activeBackground"] = canvas_s

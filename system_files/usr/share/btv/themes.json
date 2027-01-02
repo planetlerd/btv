@@ -4,7 +4,7 @@
     {
       "id": "bazzite-vapor",
       "group": "distro",
-      "name": "Bazzite (Vapor)",
+      "name": "Vapor",
       "subtitle": "Default Bazzite palette",
       "canvas": "#09070d",
       "card": "#15111e",
@@ -15,7 +15,7 @@
     {
       "id": "bazzite-ultraviolet",
       "group": "distro",
-      "name": "Bazzite \u2014 Ultraviolet",
+      "name": "Ultraviolet",
       "subtitle": "OLED \u00b7 True-black Bazzite palette",
       "canvas": "#000000",
       "card": "#120b1f",
@@ -26,7 +26,7 @@
     {
       "id": "cinema-crimson",
       "group": "cinema",
-      "name": "Cinema \u2014 Crimson",
+      "name": "Crimson",
       "subtitle": "OLED \u00b7 Inspired by Netflix",
       "canvas": "#000000",
       "card": "#120d0d",
@@ -37,7 +37,7 @@
     {
       "id": "device-ember",
       "group": "device",
-      "name": "Device \u2014 Ember",
+      "name": "Ember",
       "subtitle": "OLED \u00b7 Inspired by Fire TV",
       "canvas": "#000000",
       "card": "#140b06",
@@ -48,7 +48,7 @@
     {
       "id": "device-monolith",
       "group": "device",
-      "name": "Device \u2014 Monolith",
+      "name": "Obsidian",
       "subtitle": "OLED \u00b7 Inspired by Apple TV",
       "canvas": "#000000",
       "card": "#1c1c1e",
@@ -59,7 +59,7 @@
     {
       "id": "device-violet",
       "group": "device",
-      "name": "Device \u2014 Violet",
+      "name": "Orchid",
       "subtitle": "OLED \u00b7 Inspired by Roku",
       "canvas": "#000000",
       "card": "#120919",
@@ -70,7 +70,7 @@
     {
       "id": "device-lime",
       "group": "device",
-      "name": "Device \u2014 Lime",
+      "name": "Voltage",
       "subtitle": "OLED \u00b7 Inspired by Nvidia Shield",
       "canvas": "#000000",
       "card": "#0a1207",
@@ -81,7 +81,7 @@
     {
       "id": "device-slate",
       "group": "device",
-      "name": "Device \u2014 Slate",
+      "name": "Cobalt",
       "subtitle": "OLED \u00b7 Inspired by Google TV",
       "canvas": "#000000",
       "card": "#111318",

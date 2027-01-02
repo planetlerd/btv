@@ -22,6 +22,38 @@ if not Path(CONVERGENCE_DEFAULT).exists():
     CONVERGENCE_DEFAULT = "/usr/share/wallpapers/convergence.jxl"
 
 
+def detect_display_resolution() -> tuple[int, int]:
+    for cmd in (["kscreen-doctor", "-o"], ["wlr-randr"]):
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=2, check=False)
+            out = proc.stdout or ""
+            best = (1920, 1080)
+            for line in out.splitlines():
+                if "x" in line and ("*" in line or "current" in line.lower() or "Geometry:" in line):
+                    for tok in line.replace(",", " ").replace("@", " ").split():
+                        if "x" in tok:
+                            parts = tok.split("x", 1)
+                            if parts[0].isdigit() and parts[1].isdigit():
+                                w, h = int(parts[0]), int(parts[1])
+                                if w >= 1280 and h >= 720 and w * h > best[0] * best[1]:
+                                    best = (w, h)
+            if best != (1920, 1080):
+                return best
+        except Exception:
+            pass
+    return (1920, 1080)
+
+
+def notify_osd(summary: str, body: str = "", expire_ms: int = 2200):
+    cmd = ["notify-send", "-a", "bTV Settings", "-t", str(expire_ms), summary]
+    if body:
+        cmd.append(body)
+    try:
+        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception:
+        pass
+
+
 def load_active_theme() -> dict:
     if ACTIVE_JSON.exists():
         try:
@@ -32,21 +64,92 @@ def load_active_theme() -> dict:
     return next(p for p in data["presets"] if p["id"] == data["default"])
 
 
-def collect_wallpapers() -> list[str]:
+def _wallpaper_stem_key(path: Path) -> str:
+    stem = path.stem.lower()
+    for token in (
+        "-3840x2160", "_3840x2160", "-4k", "_4k", "-uhd", "_uhd",
+        "-2560x1440", "_2560x1440", "-1920x1080", "_1920x1080",
+        "-fhd", "_fhd", "-1080p", "_1080p", "-2160p", "_2160p",
+    ):
+        stem = stem.replace(token, "")
+    parent = path.parent.name.lower()
+    if parent in ("contents", "images", "1080p", "4k", "2160p"):
+        parent = path.parent.parent.name.lower()
+    return f"{parent}/{stem}" if parent else stem
+
+
+def _probe_dims(path: Path) -> tuple[int, int]:
+    try:
+        fmt, w, h = GdkPixbuf.Pixbuf.get_file_info(str(path))
+        if fmt is not None and w > 0 and h > 0:
+            return (w, h)
+    except Exception:
+        pass
+    name = str(path).lower()
+    if "3840" in name or "2160" in name or "4k" in name or "uhd" in name:
+        return (3840, 2160)
+    return (1920, 1080)
+
+
+def collect_wallpaper_entries() -> list[dict]:
     exts = {".png", ".jpg", ".jpeg", ".webp", ".jxl"}
-    found = []
+    groups: dict[str, dict] = {}
+    order: list[str] = []
+
+    def add_candidate(path: Path, label_override: str | None = None):
+        if not path.is_file() or path.suffix.lower() not in exts:
+            return
+        w, h = _probe_dims(path)
+        tier = "4k" if (w >= 2560 or h >= 1440) else "1080p"
+        key = "__convergence__" if str(path) == CONVERGENCE_DEFAULT else _wallpaper_stem_key(path)
+        if key not in groups:
+            groups[key] = {
+                "key": key,
+                "label": label_override or path.stem.replace("-", " ").replace("_", " ").title(),
+                "variants": {},
+            }
+            order.append(key)
+        entry = groups[key]
+        # Keep the highest-res file within each tier
+        existing = entry["variants"].get(tier)
+        if existing is None or _probe_dims(Path(existing))[0] < w:
+            entry["variants"][tier] = str(path)
+
     if Path(CONVERGENCE_DEFAULT).exists():
-        found.append(CONVERGENCE_DEFAULT)
+        add_candidate(Path(CONVERGENCE_DEFAULT), "Convergence (Default)")
+
     root = Path("/usr/share/wallpapers")
     if root.exists():
         for p in sorted(root.rglob("*")):
-            if p.is_file() and p.suffix.lower() in exts:
-                s = str(p)
-                if s not in found:
-                    found.append(s)
-            if len(found) >= 36:
-                break
-    return found
+            if "contents/images" in str(p) and p.parent.name in ("1280x720", "800x600", "1024x768", "1366x768"):
+                continue
+            add_candidate(p)
+
+    entries = []
+    for key in order:
+        entry = groups[key]
+        if not entry["variants"]:
+            continue
+        entries.append(entry)
+    return entries
+
+
+def resolve_wallpaper_path(entry: dict, disp_w: int, disp_h: int) -> tuple[str, str]:
+    variants = entry["variants"]
+    want_4k = disp_w >= 2560 or disp_h >= 1440
+    if want_4k and "4k" in variants:
+        return variants["4k"], "4K"
+    if "1080p" in variants:
+        return variants["1080p"], "1080p"
+    if "4k" in variants:
+        return variants["4k"], "4K (scaled)"
+    only_path = next(iter(variants.values()))
+    return only_path, "Auto"
+
+
+def collect_wallpapers() -> list[str]:
+    w, h = detect_display_resolution()
+    return [resolve_wallpaper_path(e, w, h)[0] for e in collect_wallpaper_entries()]
 
 
 def list_audio_sinks() -> list[tuple[str, str]]:
@@ -66,13 +169,13 @@ def initial_tab() -> str:
     for arg in sys.argv[1:]:
         if arg.startswith("--tab="):
             return arg.split("=", 1)[1].strip().lower()
-    return "themes"
+    return "theme"
 
 
 class BtvSettingsApp(Gtk.Application):
-    def __init__(self, start_tab: str = "themes"):
+    def __init__(self, start_tab: str = "theme"):
         super().__init__(application_id="org.bazzite.btv.settings")
-        self.current_tab = start_tab if start_tab in ("themes", "wallpaper", "av") else "themes"
+        self.current_tab = start_tab if start_tab in ("theme", "wallpaper", "audio", "video") else "theme"
         self.css_provider = None
         self.win = None
         self.content_area = None
@@ -118,7 +221,7 @@ class BtvSettingsApp(Gtk.Application):
         spacer.set_hexpand(True)
         top.append(spacer)
 
-        for tab_id, tab_label in (("themes", "Themes"), ("wallpaper", "Wallpaper"), ("av", "AV Settings")):
+        for tab_id, tab_label in (("theme", "Theme"), ("wallpaper", "Wallpaper"), ("audio", "Audio"), ("video", "Video")):
             tb = Gtk.Button(label=tab_label)
             tb.add_css_class("btv-tab")
             tb.set_focusable(True)
@@ -150,15 +253,16 @@ class BtvSettingsApp(Gtk.Application):
         self.theme_cards = {}
         self._thumbs_started = False
 
-        for tid in ("themes", "wallpaper", "av"):
+        for tid in ("theme", "wallpaper", "audio", "video"):
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
             page.set_hexpand(True)
             self.stack.add_named(page, tid)
             self.tab_nav_buttons[tid] = []
             self.tab_nav_cols[tid] = 3
 
-        self.build_themes_view(self.stack.get_child_by_name("themes"))
-        self.build_av_view(self.stack.get_child_by_name("av"))
+        self.build_theme_view(self.stack.get_child_by_name("theme"))
+        self.build_audio_view(self.stack.get_child_by_name("audio"))
+        self.build_video_view(self.stack.get_child_by_name("video"))
         self.build_wallpaper_view(self.stack.get_child_by_name("wallpaper"))
 
         key_ctrl = Gtk.EventControllerKey()
@@ -198,9 +302,9 @@ class BtvSettingsApp(Gtk.Application):
             else:
                 btn.remove_css_class("active")
 
-    def build_themes_view(self, container):
-        self.tab_nav_cols["themes"] = 3
-        self.tab_nav_buttons["themes"] = []
+    def build_theme_view(self, container):
+        self.tab_nav_cols["theme"] = 3
+        self.tab_nav_buttons["theme"] = []
         self.theme_cards.clear()
         data = json.loads(THEMES_MANIFEST.read_text())
         active_id = load_active_theme()["id"]
@@ -240,7 +344,7 @@ class BtvSettingsApp(Gtk.Application):
             btn.set_child(box)
             btn.connect("clicked", lambda _b, pid=preset["id"]: self.on_pick_theme(pid))
             grid.attach(btn, idx % 3, idx // 3, 1, 1)
-            self.tab_nav_buttons["themes"].append(btn)
+            self.tab_nav_buttons["theme"].append(btn)
             self.theme_cards[preset["id"]] = (btn, lbl, preset["name"])
 
         self._refresh_theme_selection(active_id)
@@ -249,6 +353,8 @@ class BtvSettingsApp(Gtk.Application):
         subprocess.run(["btv-theme-apply", preset_id], check=False)
         self.apply_css()
         self._refresh_theme_selection(preset_id)
+        name = self.theme_cards.get(preset_id, (None, None, preset_id))[2]
+        notify_osd("Theme Applied", name)
 
     def _thumb_cache_path(self, src_path: str) -> Path:
         cache_dir = Path.home() / ".cache" / "btv" / "thumbs"
@@ -283,7 +389,9 @@ class BtvSettingsApp(Gtk.Application):
         grid = Gtk.Grid(column_homogeneous=True, row_homogeneous=False, column_spacing=20, row_spacing=20)
         container.append(grid)
 
-        for idx, path in enumerate(collect_wallpapers()):
+        disp_w, disp_h = detect_display_resolution()
+        for idx, entry in enumerate(collect_wallpaper_entries()):
+            path, tier_label = resolve_wallpaper_path(entry, disp_w, disp_h)
             btn = Gtk.Button()
             btn.add_css_class("btv-tile")
             btn.set_focusable(True)
@@ -301,7 +409,7 @@ class BtvSettingsApp(Gtk.Application):
             box.append(frame)
             self._wallpaper_pics.append((path, pic))
 
-            caption = "Convergence (Default)" if path == CONVERGENCE_DEFAULT else os.path.basename(path)
+            caption = f"{entry['label']}  [{tier_label}]"
             lbl = Gtk.Label(label=caption)
             lbl.add_css_class("btv-caption")
             lbl.set_xalign(0.0)
@@ -315,10 +423,11 @@ class BtvSettingsApp(Gtk.Application):
 
     def on_pick_wallpaper(self, path: str):
         subprocess.run(["plasma-apply-wallpaperimage", path], check=False)
+        notify_osd("Wallpaper Applied", os.path.basename(path))
 
-    def build_av_view(self, container):
-        self.tab_nav_cols["av"] = 1
-        self.tab_nav_buttons["av"] = []
+    def build_audio_view(self, container):
+        self.tab_nav_cols["audio"] = 1
+        self.tab_nav_buttons["audio"] = []
         sinks = list_audio_sinks()
         if not sinks:
             lbl = Gtk.Label(label="No audio outputs detected via pactl.")
@@ -341,9 +450,44 @@ class BtvSettingsApp(Gtk.Application):
             lbl.add_css_class("btv-caption")
             lbl.set_xalign(0.0)
             btn.set_child(lbl)
-            btn.connect("clicked", lambda _b, s=sink_id: subprocess.run(["pactl", "set-default-sink", s], check=False))
+            btn.connect("clicked", lambda _b, s=sink_id, n=sink_name: self.on_pick_sink(s, n))
             container.append(btn)
-            self.tab_nav_buttons["av"].append(btn)
+            self.tab_nav_buttons["audio"].append(btn)
+
+    def build_video_view(self, container):
+        self.tab_nav_cols["video"] = 2
+        self.tab_nav_buttons["video"] = []
+        hdr = Gtk.Label(label="UI Scaling")
+        hdr.add_css_class("btv-caption")
+        hdr.set_xalign(0.0)
+        container.append(hdr)
+
+        grid = Gtk.Grid(column_homogeneous=True, row_homogeneous=False, column_spacing=16, row_spacing=16)
+        container.append(grid)
+
+        scales = [("100%", "1.0"), ("125%", "1.25"), ("150%", "1.5"), ("200%", "2.0")]
+        for idx, (label, factor) in enumerate(scales):
+            btn = Gtk.Button()
+            btn.add_css_class("btv-tile")
+            btn.set_focusable(True)
+            btn.set_can_target(True)
+            lbl = Gtk.Label(label=label)
+            lbl.add_css_class("btv-caption")
+            btn.set_child(lbl)
+            btn.connect("clicked", lambda _b, f=factor, l=label: self.on_pick_scale(f, l))
+            grid.attach(btn, idx % 2, idx // 2, 1, 1)
+            self.tab_nav_buttons["video"].append(btn)
+
+    def on_pick_scale(self, factor: str, label: str):
+        subprocess.run(
+            ["kwriteconfig6", "--file", "kwinrc", "--group", "Xwayland", "--key", "ScaleFactor", factor],
+            check=False,
+        )
+        subprocess.run(["kscreen-doctor", f"scale.{factor}"], check=False)
+        notify_osd("UI Scaling Applied", label)
+    def on_pick_sink(self, sink_id: str, sink_name: str):
+        subprocess.run(["pactl", "set-default-sink", sink_id], check=False)
+        notify_osd("Audio Output Applied", sink_name)
 
     def move_focus(self, delta: int):
         if not self.nav_buttons:
@@ -357,20 +501,34 @@ class BtvSettingsApp(Gtk.Application):
         nxt = max(0, min(len(self.nav_buttons) - 1, cur + delta))
         self.nav_buttons[nxt].grab_focus()
         adj = self.scroller.get_vadjustment()
+        target = self.nav_buttons[nxt]
         if adj is not None:
-            row = nxt // self.nav_cols
-            total_rows = max(1, (len(self.nav_buttons) + self.nav_cols - 1) // self.nav_cols)
-            adj.set_value((row / total_rows) * max(0.0, adj.get_upper() - adj.get_page_size()))
+            def _ensure_visible(btn=target, vadj=adj):
+                alloc = btn.get_allocation()
+                if alloc.height <= 0:
+                    return False
+                top = alloc.y
+                bottom = alloc.y + alloc.height
+                margin = 24
+                cur_val = vadj.get_value()
+                page = vadj.get_page_size()
+                if top - margin < cur_val:
+                    vadj.set_value(max(0.0, top - margin))
+                elif bottom + margin > cur_val + page:
+                    max_val = max(0.0, vadj.get_upper() - page)
+                    vadj.set_value(min(max_val, bottom + margin - page))
+                return False
+            GLib.idle_add(_ensure_visible)
 
     def on_key(self, _ctrl, keyval, _keycode, _state):
-        tabs = ["themes", "wallpaper", "av"]
+        tabs = ["theme", "wallpaper", "audio", "video"]
         if keyval in (Gdk.KEY_Escape, Gdk.KEY_BackSpace):
             self.quit()
             return True
-        if keyval in (Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab, Gdk.KEY_Page_Down):
+        if keyval in (Gdk.KEY_Tab, Gdk.KEY_Page_Down):
             self.switch_tab(tabs[(tabs.index(self.current_tab) + 1) % len(tabs)], focus_zone=self.focus_zone)
             return True
-        if keyval == Gdk.KEY_Page_Up:
+        if keyval in (Gdk.KEY_ISO_Left_Tab, Gdk.KEY_Page_Up):
             self.switch_tab(tabs[(tabs.index(self.current_tab) - 1) % len(tabs)], focus_zone=self.focus_zone)
             return True
         if getattr(self, "focus_zone", "grid") == "tabs":
