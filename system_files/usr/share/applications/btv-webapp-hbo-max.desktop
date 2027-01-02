@@ -1,9 +1,8 @@
 [Desktop Entry]
 Name=HBO Max
 Comment=Stream HBO series, movies, and Max Originals
-Exec=/usr/bin/btv-launch-webapp.sh https://max.com
-Icon=hbo-max
+Exec=/usr/bin/btv-launch-webapp.sh https://max.com btv-webapp-hbo-max
 Terminal=false
 Type=Application
 Categories=AudioVideo;Video;
-StartupWMClass=firefox
+StartupWMClass=btv-webapp-hbo-max

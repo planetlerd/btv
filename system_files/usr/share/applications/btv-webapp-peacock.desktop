@@ -1,9 +1,8 @@
 [Desktop Entry]
 Name=Peacock
 Comment=Stream NBCUniversal movies, shows, and live sports
-Exec=/usr/bin/btv-launch-webapp.sh https://peacocktv.com
-Icon=peacock
+Exec=/usr/bin/btv-launch-webapp.sh https://peacocktv.com btv-webapp-peacock
 Terminal=false
 Type=Application
 Categories=AudioVideo;Video;
-StartupWMClass=firefox
+StartupWMClass=btv-webapp-peacock

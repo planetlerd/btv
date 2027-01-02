@@ -1,9 +1,8 @@
 [Desktop Entry]
 Name=Netflix
 Comment=Stream movies, TV shows, and Netflix Originals
-Exec=/usr/bin/btv-launch-webapp.sh https://netflix.com
-Icon=netflix
+Exec=/usr/bin/btv-launch-webapp.sh https://netflix.com btv-webapp-netflix
 Terminal=false
 Type=Application
 Categories=AudioVideo;Video;
-StartupWMClass=firefox
+StartupWMClass=btv-webapp-netflix

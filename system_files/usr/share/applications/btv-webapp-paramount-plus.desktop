@@ -1,9 +1,8 @@
 [Desktop Entry]
 Name=Paramount+
 Comment=Stream live CBS, sports, movies, and Paramount+ Originals
-Exec=/usr/bin/btv-launch-webapp.sh https://paramountplus.com
-Icon=paramount-plus
+Exec=/usr/bin/btv-launch-webapp.sh https://paramountplus.com btv-webapp-paramount-plus
 Terminal=false
 Type=Application
 Categories=AudioVideo;Video;
-StartupWMClass=firefox
+StartupWMClass=btv-webapp-paramount-plus

@@ -1,9 +1,8 @@
 [Desktop Entry]
 Name=Twitch
 Comment=Watch live gaming, esports, and creator streams
-Exec=/usr/bin/btv-launch-webapp.sh https://twitch.tv
-Icon=twitch
+Exec=/usr/bin/btv-launch-webapp.sh https://twitch.tv btv-webapp-twitch
 Terminal=false
 Type=Application
 Categories=AudioVideo;Video;
-StartupWMClass=firefox
+StartupWMClass=btv-webapp-twitch

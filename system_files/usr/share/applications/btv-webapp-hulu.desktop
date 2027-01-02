@@ -1,9 +1,8 @@
 [Desktop Entry]
 Name=Hulu
 Comment=Stream live TV, current episodes, and Hulu Originals
-Exec=/usr/bin/btv-launch-webapp.sh https://hulu.com
-Icon=hulu
+Exec=/usr/bin/btv-launch-webapp.sh https://hulu.com btv-webapp-hulu
 Terminal=false
 Type=Application
 Categories=AudioVideo;Video;
-StartupWMClass=firefox
+StartupWMClass=btv-webapp-hulu

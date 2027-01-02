@@ -117,6 +117,20 @@ def is_game_active() -> bool:
     return False
 
 
+def release_pointer_buttons(ui, rz_pressed: bool, lz_pressed: bool) -> tuple[bool, bool]:
+    changed = False
+    if rz_pressed:
+        ui.write(ecodes.EV_KEY, ecodes.BTN_LEFT, 0)
+        rz_pressed = False
+        changed = True
+    if lz_pressed:
+        ui.write(ecodes.EV_KEY, ecodes.BTN_RIGHT, 0)
+        lz_pressed = False
+        changed = True
+    if changed:
+        ui.syn()
+    return rz_pressed, lz_pressed
+
 def find_matching_gamepad_path(expected_name: str, expected_phys: str | None) -> str | None:
     for path in sorted(evdev.list_devices()):
         try:
@@ -197,7 +211,12 @@ async def handle_gamepad(path: str):
                         ui.write(ecodes.EV_KEY, key, 0)
                         ui.syn()
 
-            elif ev.type == ecodes.EV_KEY and active_webapp and ui and not is_game_active():
+            elif ev.type == ecodes.EV_KEY:
+                if not (active_webapp and ui and not is_game_active()):
+                    rz_pressed, lz_pressed = release_pointer_buttons(ui, rz_pressed, lz_pressed)
+                    continue
+                if ev.value == 2:
+                    continue
                 osk_open = is_osk_active()
                 # A / Cross -> Left Click (suppressed while OSK is open)
                 if ev.code == ecodes.BTN_SOUTH and ev.value in (0, 1):

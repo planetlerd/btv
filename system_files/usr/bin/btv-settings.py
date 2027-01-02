@@ -175,7 +175,10 @@ def initial_tab() -> str:
     for arg in sys.argv[1:]:
         if arg.startswith("--tab="):
             return arg.split("=", 1)[1].strip().lower()
-    return "theme"
+    return "audio"
+
+
+GLib.set_prgname("btv-settings")
 
 
 class BtvSettingsApp(Gtk.Application):
@@ -243,10 +246,15 @@ class BtvSettingsApp(Gtk.Application):
         outer.append(hint)
 
         self.scroller = Gtk.ScrolledWindow()
-        self.scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
         self.scroller.set_vexpand(True)
         self.scroller.set_hexpand(True)
         outer.append(self.scroller)
+        self.toast_label = Gtk.Label(label="")
+        self.toast_label.add_css_class("btv-toast")
+        self.toast_label.set_xalign(0.0)
+        self.toast_label.set_visible(False)
+        outer.append(self.toast_label)
 
         self.stack = Gtk.Stack()
         self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
@@ -259,7 +267,7 @@ class BtvSettingsApp(Gtk.Application):
         self.theme_cards = {}
         self._thumbs_started = False
 
-        for tid in ("theme", "wallpaper", "audio", "video"):
+        for tid in ("audio", "video", "theme", "wallpaper"):
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
             page.set_hexpand(True)
             self.stack.add_named(page, tid)
@@ -316,8 +324,8 @@ class BtvSettingsApp(Gtk.Application):
             GLib.idle_add(lambda b=self.nav_buttons[0]: (b.grab_focus(), False)[1])
 
     def _refresh_theme_selection(self, active_id: str):
-        for pid, (btn, lbl, base_name) in self.theme_cards.items():
-            lbl.set_text(f"{base_name}  ✓" if pid == active_id else base_name)
+        for pid, entry in getattr(self, "theme_cards", {}).items():
+            btn = entry[0] if isinstance(entry, (tuple, list)) else entry
             if pid == active_id:
                 btn.add_css_class("active")
             else:
@@ -382,12 +390,29 @@ class BtvSettingsApp(Gtk.Application):
 
         self._refresh_theme_selection(active_id)
 
+    def show_toast(self, title: str, message: str = "") -> None:
+        text = f"{title} — {message}" if message else title
+        lbl = getattr(self, "toast_label", None)
+        if lbl is not None:
+            lbl.set_text(text)
+            lbl.set_visible(True)
+        timer = getattr(self, "_toast_timer_id", 0)
+        if timer:
+            GLib.source_remove(timer)
+        def _hide():
+            self._toast_timer_id = 0
+            if getattr(self, "toast_label", None) is not None:
+                self.toast_label.set_visible(False)
+            return False
+        self._toast_timer_id = GLib.timeout_add(3000, _hide)
+
     def on_pick_theme(self, preset_id: str):
         subprocess.run(["btv-theme-apply", preset_id], check=False)
         self.apply_css()
         self._refresh_theme_selection(preset_id)
         name = self.theme_cards.get(preset_id, (None, None, preset_id))[2]
         notify_osd("Theme Applied", name)
+        self.show_toast("Theme Applied", name)
 
     def _thumb_cache_path(self, src_path: str) -> Path:
         cache_dir = Path.home() / ".cache" / "btv" / "thumbs"
@@ -457,6 +482,7 @@ class BtvSettingsApp(Gtk.Application):
     def on_pick_wallpaper(self, path: str):
         subprocess.run(["plasma-apply-wallpaperimage", path], check=False)
         notify_osd("Wallpaper Applied", os.path.basename(path))
+        self.show_toast("Wallpaper Applied", os.path.basename(path))
 
     def build_audio_view(self, container):
         self.tab_nav_cols["audio"] = 1
@@ -533,10 +559,12 @@ class BtvSettingsApp(Gtk.Application):
         res = subprocess.run(["kscreen-doctor", arg], capture_output=True, text=True, check=False)
         if res.returncode == 0:
             notify_osd("UI Scaling Applied", f"{label} ({output_name or 'default'})")
+            self.show_toast("UI Scaling Applied", label)
         else:
             err_lines = [l.strip() for l in (res.stderr or res.stdout or "").splitlines() if l.strip()]
             err = err_lines[-1] if err_lines else "kscreen-doctor failed"
             notify_osd("UI Scaling Note", f"{label}: {err}")
+            self.show_toast("UI Scaling Note", err)
     def move_focus(self, delta: int):
         if not self.nav_buttons:
             return
