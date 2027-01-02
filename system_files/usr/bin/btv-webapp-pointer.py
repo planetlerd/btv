@@ -204,6 +204,15 @@ async def handle_gamepad(path: str):
                     if not osk_open:
                         ui.write(ecodes.EV_KEY, ecodes.BTN_LEFT, ev.value)
                         ui.syn()
+                # Digital triggers (e.g., 8BitDo SN30 Pro / Switch Pro)
+                elif ev.code == ecodes.BTN_TR2 and ev.value in (0, 1):
+                    rz_pressed = bool(ev.value)
+                    ui.write(ecodes.EV_KEY, ecodes.BTN_LEFT, ev.value)
+                    ui.syn()
+                elif ev.code == ecodes.BTN_TL2 and ev.value in (0, 1):
+                    lz_pressed = bool(ev.value)
+                    ui.write(ecodes.EV_KEY, ecodes.BTN_RIGHT, ev.value)
+                    ui.syn()
                 # B / Circle -> Browser Back (suppressed while OSK is open)
                 elif ev.code == ecodes.BTN_EAST and ev.value == 1:
                     if not osk_open:

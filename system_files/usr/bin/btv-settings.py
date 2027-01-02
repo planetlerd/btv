@@ -65,18 +65,24 @@ def load_active_theme() -> dict:
 
 
 def _wallpaper_stem_key(path: Path) -> str:
+    parts = [x.lower() for x in path.parts]
     stem = path.stem.lower()
     for token in (
         "-3840x2160", "_3840x2160", "-4k", "_4k", "-uhd", "_uhd",
         "-2560x1440", "_2560x1440", "-1920x1080", "_1920x1080",
         "-fhd", "_fhd", "-1080p", "_1080p", "-2160p", "_2160p",
+        "-dark", "_dark", "-light", "_light",
     ):
         stem = stem.replace(token, "")
-    parent = path.parent.name.lower()
-    if parent in ("contents", "images", "1080p", "4k", "2160p"):
-        parent = path.parent.parent.name.lower()
-    return f"{parent}/{stem}" if parent else stem
-
+    pkg = ""
+    if "wallpapers" in parts:
+        idx = parts.index("wallpapers")
+        if idx + 1 < len(parts):
+            pkg = parts[idx + 1]
+    if not pkg:
+        parent = path.parent.name.lower()
+        pkg = path.parent.parent.name.lower() if parent in ("contents", "images", "images_dark") else parent
+    return f"{pkg}:{stem}" if pkg else stem
 
 def _probe_dims(path: Path) -> tuple[int, int]:
     try:
@@ -260,10 +266,8 @@ class BtvSettingsApp(Gtk.Application):
             self.tab_nav_buttons[tid] = []
             self.tab_nav_cols[tid] = 3
 
-        self.build_theme_view(self.stack.get_child_by_name("theme"))
-        self.build_audio_view(self.stack.get_child_by_name("audio"))
-        self.build_video_view(self.stack.get_child_by_name("video"))
-        self.build_wallpaper_view(self.stack.get_child_by_name("wallpaper"))
+        self._built_tabs = set()
+        self._ensure_tab_built(self.current_tab)
 
         key_ctrl = Gtk.EventControllerKey()
         key_ctrl.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
@@ -273,7 +277,24 @@ class BtvSettingsApp(Gtk.Application):
         self.switch_tab(self.current_tab, focus_zone="grid")
         self.win.present()
 
+    def _ensure_tab_built(self, tab_id: str):
+        if tab_id in self._built_tabs:
+            return
+        self._built_tabs.add(tab_id)
+        page = self.stack.get_child_by_name(tab_id)
+        if page is None:
+            return
+        if tab_id == "theme":
+            self.build_theme_view(page)
+        elif tab_id == "audio":
+            self.build_audio_view(page)
+        elif tab_id == "video":
+            self.build_video_view(page)
+        elif tab_id == "wallpaper":
+            self.build_wallpaper_view(page)
+
     def switch_tab(self, tab_id: str, focus_zone: str = "grid"):
+        self._ensure_tab_built(tab_id)
         self.current_tab = tab_id
         self.focus_zone = focus_zone
         for tid, tb in self.tab_buttons.items():
@@ -318,28 +339,40 @@ class BtvSettingsApp(Gtk.Application):
             btn.set_focusable(True)
             btn.set_can_target(True)
 
-            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-            swatch = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-            swatch.set_size_request(-1, 56)
-            cls_name = f"btv-swatch-{preset['id'].replace('-', '_')}"
-            swatch.add_css_class(cls_name)
+            box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
+            radio = Gtk.Box()
+            radio.set_size_request(26, 26)
+            radio.set_valign(Gtk.Align.CENTER)
+            cls_name = f"btv-radio-{preset['id'].replace('-', '_')}"
+            radio.add_css_class("btv-radio-dot")
+            radio.add_css_class(cls_name)
             if display is not None:
                 sw_prov = Gtk.CssProvider()
                 sw_prov.load_from_data(
-                    f".{cls_name} {{ background-color: {preset['canvas']}; border: 3px solid {preset['accent']}; border-radius: 10px; }}".encode()
+                    (
+                        f".{cls_name} {{ background-color: {preset['canvas']}; "
+                        f"border: 3px solid {preset['accent']}; border-radius: 999px; }}\n"
+                        f"button.active .{cls_name} {{ background-color: {preset['accent']}; "
+                        f"border: 3px solid {preset['accent']}; "
+                        f"box-shadow: inset 0 0 0 4px {preset['canvas']}; }}"
+                    ).encode()
                 )
-                Gtk.StyleContext.add_provider_for_display(display, sw_prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-            box.append(swatch)
+                Gtk.StyleContext.add_provider_for_display(
+                    display, sw_prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+                )
+            box.append(radio)
 
+            text_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
             lbl = Gtk.Label(label=preset["name"])
             lbl.add_css_class("btv-caption")
             lbl.set_xalign(0.0)
-            box.append(lbl)
+            text_col.append(lbl)
 
             sub = Gtk.Label(label=preset["subtitle"])
             sub.add_css_class("btv-subtitle")
             sub.set_xalign(0.0)
-            box.append(sub)
+            text_col.append(sub)
+            box.append(text_col)
 
             btn.set_child(box)
             btn.connect("clicked", lambda _b, pid=preset["id"]: self.on_pick_theme(pid))
@@ -483,12 +516,27 @@ class BtvSettingsApp(Gtk.Application):
             ["kwriteconfig6", "--file", "kwinrc", "--group", "Xwayland", "--key", "ScaleFactor", factor],
             check=False,
         )
-        subprocess.run(["kscreen-doctor", f"scale.{factor}"], check=False)
-        notify_osd("UI Scaling Applied", label)
-    def on_pick_sink(self, sink_id: str, sink_name: str):
-        subprocess.run(["pactl", "set-default-sink", sink_id], check=False)
-        notify_osd("Audio Output Applied", sink_name)
-
+        output_name = ""
+        try:
+            info = subprocess.check_output(["kscreen-doctor", "-o"], text=True, timeout=2)
+            for line in info.splitlines():
+                if "Output:" in line:
+                    for tok in line.split():
+                        if tok.startswith(("HDMI-", "DP-", "eDP-", "VGA-")):
+                            output_name = tok
+                            break
+                    if output_name:
+                        break
+        except Exception:
+            pass
+        arg = f"output.{output_name}.scale.{factor}" if output_name else f"scale.{factor}"
+        res = subprocess.run(["kscreen-doctor", arg], capture_output=True, text=True, check=False)
+        if res.returncode == 0:
+            notify_osd("UI Scaling Applied", f"{label} ({output_name or 'default'})")
+        else:
+            err_lines = [l.strip() for l in (res.stderr or res.stdout or "").splitlines() if l.strip()]
+            err = err_lines[-1] if err_lines else "kscreen-doctor failed"
+            notify_osd("UI Scaling Note", f"{label}: {err}")
     def move_focus(self, delta: int):
         if not self.nav_buttons:
             return

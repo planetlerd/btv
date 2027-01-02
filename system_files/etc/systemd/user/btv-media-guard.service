@@ -1,0 +1,13 @@
+[Unit]
+Description=bTV Focus Media Guard (MPRIS Pause & Firefox Kiosk Mute Fallback)
+After=graphical-session.target pipewire-pulse.service
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/bin/btv-media-guard.py
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target
