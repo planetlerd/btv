@@ -35,6 +35,16 @@ def kwrite(group: str, key: str, value: str) -> None:
     )
 
 
+def boost_highlight_rgb(rgb, min_luma: float = 0.42):
+    r, g, b = rgb
+    luma = 0.2126 * (r / 255.0) + 0.7152 * (g / 255.0) + 0.0722 * (b / 255.0)
+    if luma >= min_luma:
+        return rgb
+    # Blend toward high-contrast white/vivid tint while preserving hue
+    factor = min(0.65, (min_luma - luma) * 1.4)
+    return tuple(min(255, int(round(c + (255 - c) * factor))) for c in (r, g, b))
+
+
 def write_plasma_scheme(preset: dict, accent_rgb, on_accent_rgb, canvas_rgb, card_rgb, text_rgb) -> None:
     SCHEME_DIR.mkdir(parents=True, exist_ok=True)
     cp = configparser.RawConfigParser()
@@ -69,8 +79,42 @@ def write_plasma_scheme(preset: dict, accent_rgb, on_accent_rgb, canvas_rgb, car
     cp["Colors:View"]["DecorationFocus"] = accent_s
     cp["Colors:View"]["DecorationHover"] = accent_s
 
+    focus_rgb = boost_highlight_rgb(accent_rgb)
+    focus_s = rgb_csv(focus_rgb)
+
+    cp["Colors:View"]["ForegroundActive"] = focus_s
+    cp["Colors:View"]["DecorationFocus"] = focus_s
+    cp["Colors:View"]["DecorationHover"] = focus_s
+
     cp["Colors:Selection"]["BackgroundNormal"] = accent_s
+    cp["Colors:Selection"]["BackgroundAlternate"] = focus_s
     cp["Colors:Selection"]["ForegroundNormal"] = on_accent_s
+    cp["Colors:Selection"]["ForegroundActive"] = on_accent_s
+    cp["Colors:Selection"]["DecorationFocus"] = focus_s
+    cp["Colors:Selection"]["DecorationHover"] = focus_s
+
+    color_sections = (
+        "Colors:Button",
+        "Colors:Complementary",
+        "Colors:Header",
+        "Colors:Header][Inactive",
+        "Colors:Selection",
+        "Colors:Tooltip",
+        "Colors:View",
+        "Colors:Window",
+    )
+    for sec in color_sections:
+        if cp.has_section(sec):
+            cp[sec]["DecorationFocus"] = focus_s
+            cp[sec]["DecorationHover"] = accent_s
+            if sec != "Colors:View":
+                cp[sec]["BackgroundAlternate"] = accent_s if sec == "Colors:Selection" else card_s
+            if sec == "Colors:Selection":
+                cp[sec]["BackgroundNormal"] = accent_s
+                cp[sec]["ForegroundNormal"] = on_accent_s
+                cp[sec]["ForegroundActive"] = on_accent_s
+            elif sec in ("Colors:Button", "Colors:Header", "Colors:Tooltip", "Colors:Complementary"):
+                cp[sec]["ForegroundActive"] = focus_s
 
     cp["WM"]["activeBackground"] = canvas_s
     cp["WM"]["activeForeground"] = text_s
@@ -164,8 +208,13 @@ label.btv-caption {{
     # Update KDE global accent + contrasting selection colors (prevents white-on-white blocks)
     kwrite("General", "ColorScheme", SCHEME_NAME)
     kwrite("General", "AccentColor", rgb_csv(accent_rgb))
+    focus_rgb = boost_highlight_rgb(accent_rgb)
     kwrite("Colors:Selection", "BackgroundNormal", rgb_csv(accent_rgb))
+    kwrite("Colors:Selection", "BackgroundAlternate", rgb_csv(focus_rgb))
     kwrite("Colors:Selection", "ForegroundNormal", rgb_csv(on_accent_rgb))
+    kwrite("Colors:Selection", "ForegroundActive", rgb_csv(on_accent_rgb))
+    kwrite("Colors:Selection", "DecorationFocus", rgb_csv(focus_rgb))
+    kwrite("Colors:View", "DecorationFocus", rgb_csv(focus_rgb))
     kwrite("Colors:Window", "BackgroundNormal", rgb_csv(canvas_rgb))
     kwrite("Colors:View", "BackgroundNormal", rgb_csv(card_rgb))
     kwrite("Colors:Window", "ForegroundNormal", rgb_csv(text_rgb))
@@ -173,6 +222,19 @@ label.btv-caption {{
 
     # Ensure Plasma uses the color-scheme-following style and ignores wallpaper accents
     kwrite("General", "accentColorFromWallpaper", "false")
+    bs_kdeglobals = Path.home() / ".config" / "plasma-bigscreen" / "kdeglobals"
+    if bs_kdeglobals.parent.exists():
+        for group, key, val in (
+            ("General", "ColorScheme", SCHEME_NAME),
+            ("General", "AccentColor", rgb_csv(accent_rgb)),
+            ("General", "accentColorFromWallpaper", "false"),
+        ):
+            subprocess.run(
+                ["kwriteconfig6", "--file", str(bs_kdeglobals), "--group", group, "--key", key, val],
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
     subprocess.run(
         ["kwriteconfig6", "--file", "plasmarc", "--group", "Theme", "--key", "name", "default"],
         check=False,
