@@ -13,11 +13,8 @@ logging.basicConfig(
 )
 log = logging.getLogger("btv-media-guard")
 
-APP_MATCHERS = {
-    "firefox": ("firefox", "org.mozilla.firefox", "firefox-bin"),
-    "vacuumtube": ("vacuumtube", "rocks.shy.vacuumtube"),
-    "steam": ("steam", "steamwebhelper", "com.valvesoftware.steam"),
-}
+SYSTEM_ROLES = {"event", "notification", "alert", "accessibility", "test", "phone"}
+SYSTEM_BINARIES = {"plasmashell", "kwin_wayland", "pipewire", "wireplumber", "pulseaudio"}
 
 
 def run_cmd(args: list[str], timeout: float = 2.0) -> tuple[int, str, str]:
@@ -42,13 +39,20 @@ def parse_sink_inputs(pactl_out: str) -> list[dict]:
         if m:
             if cur is not None:
                 entries.append(cur)
-            cur = {"index": m.group(1), "mute": "no", "props": {}}
+            cur = {
+                "index": m.group(1),
+                "mute": "no",
+                "corked": "no",
+                "props": {},
+            }
             continue
         if cur is None:
             continue
         s = line.strip()
         if s.startswith("Mute:"):
             cur["mute"] = s.split(":", 1)[1].strip().lower()
+        elif s.startswith("Corked:"):
+            cur["corked"] = s.split(":", 1)[1].strip().lower()
         elif "=" in s and not s.startswith(("Volume:", "Channel Map:", "Format:")):
             k, v = s.split("=", 1)
             cur["props"][k.strip()] = v.strip().strip('"')
@@ -57,16 +61,67 @@ def parse_sink_inputs(pactl_out: str) -> list[dict]:
     return entries
 
 
-def classify_window(win_class: str) -> str | None:
-    cls = (win_class or "").lower()
-    for family, tokens in APP_MATCHERS.items():
-        if any(tok in cls for tok in tokens):
-            return family
-    return None
-
-
-def classify_sink_input(entry: dict) -> str | None:
+def is_media_candidate(entry: dict) -> bool:
     props = entry.get("props", {})
+    role = str(props.get("media.role", "")).lower()
+    if role in SYSTEM_ROLES:
+        return False
+    binary = str(props.get("application.process.binary", "")).lower()
+    if binary in SYSTEM_BINARIES:
+        return False
+    media_class = str(props.get("media.class", "")).lower()
+    if media_class and "audio" not in media_class:
+        return False
+    return True
+
+
+def collect_descendant_pids(root_pid: int | None) -> set[int]:
+    if not root_pid:
+        return set()
+    seen = {root_pid}
+    try:
+        children: dict[int, list[int]] = {}
+        for entry in os.listdir("/proc"):
+            if not entry.isdigit():
+                continue
+            pid = int(entry)
+            try:
+                stat = open(f"/proc/{pid}/stat", encoding="utf-8").read()
+                rparen = stat.rfind(")")
+                if rparen == -1:
+                    continue
+                ppid = int(stat[rparen + 2 :].split()[1])
+                children.setdefault(ppid, []).append(pid)
+            except OSError:
+                continue
+        stack = [root_pid]
+        while stack:
+            cur = stack.pop()
+            for ch in children.get(cur, []):
+                if ch not in seen:
+                    seen.add(ch)
+                    stack.append(ch)
+    except OSError:
+        pass
+    return seen
+
+
+def sink_matches_focused_window(entry: dict, win_class: str, focused_pids: set[int]) -> bool:
+    props = entry.get("props", {})
+    pid_raw = str(props.get("application.process.id", "")).strip()
+    if pid_raw.isdigit() and int(pid_raw) in focused_pids:
+        return True
+
+    cls = (win_class or "").lower().strip()
+    if not cls:
+        return False
+
+    tokens = {t for t in re.split(r"[^a-z0-9]+", cls) if len(t) >= 3}
+    # Drop generic reverse-DNS prefixes that match unrelated Flatpaks
+    tokens -= {"org", "com", "net", "io", "app", "rocks", "shy", "tv"}
+    if not tokens:
+        return False
+
     haystack = " ".join(
         str(props.get(k, "")).lower()
         for k in (
@@ -74,16 +129,12 @@ def classify_sink_input(entry: dict) -> str | None:
             "application.process.binary",
             "application.name",
             "node.name",
-            "media.name",
         )
     )
-    for family, tokens in APP_MATCHERS.items():
-        if any(tok in haystack for tok in tokens):
-            return family
-    return "other"
+    return any(tok in haystack for tok in tokens)
 
 
-def pause_mpris_except(focused_family: str | None) -> None:
+def pause_mpris_except(win_class: str) -> None:
     if not shutil.which("gdbus"):
         return
     rc, out, _ = run_cmd(
@@ -96,15 +147,18 @@ def pause_mpris_except(focused_family: str | None) -> None:
     )
     if rc != 0:
         return
+    cls_tokens = {
+        t for t in re.split(r"[^a-z0-9]+", (win_class or "").lower()) if len(t) >= 3
+    }
     for bus_name in sorted(set(re.findall(r"org\.mpris\.MediaPlayer2\.[^'\s,]+", out))):
-        low = bus_name.lower()
-        if focused_family and focused_family in low:
+        tail = bus_name.split("org.mpris.MediaPlayer2.", 1)[-1].lower()
+        if cls_tokens and any(tok in tail for tok in cls_tokens):
             continue
         run_cmd(
             [
                 "gdbus", "call", "--session",
                 "--dest", bus_name,
-                "--object-path", "/org/mpris/MediaPlayer2",
+                "--object-path", "/org/freedesktop/DBus" if False else "/org/mpris/MediaPlayer2",
                 "--method", "org.mpris.MediaPlayer2.Player.Pause",
             ],
             timeout=1.0,
@@ -114,11 +168,9 @@ def pause_mpris_except(focused_family: str | None) -> None:
 class MediaGuard:
     def __init__(self) -> None:
         self.auto_muted_indices: set[str] = set()
-        self.last_win_id: str | None = None
 
-    def apply_focus_policy(self, win_id: str, win_class: str) -> None:
-        focused_family = classify_window(win_class)
-        pause_mpris_except(focused_family)
+    def apply_focus_policy(self, win_class: str, pid: int | None) -> None:
+        pause_mpris_except(win_class)
 
         if not shutil.which("pactl"):
             return
@@ -126,44 +178,41 @@ class MediaGuard:
         if rc != 0:
             return
 
-        entries = parse_sink_inputs(out)
+        entries = [e for e in parse_sink_inputs(out) if is_media_candidate(e)]
         active_indices = {e["index"] for e in entries}
         self.auto_muted_indices &= active_indices
 
+        focused_pids = collect_descendant_pids(pid)
         muted_now: list[str] = []
         unmuted_now: list[str] = []
 
         for entry in entries:
             idx = entry["index"]
-            family = classify_sink_input(entry)
             is_muted = entry["mute"] == "yes"
+            matches_focus = sink_matches_focused_window(entry, win_class, focused_pids)
 
-            # Unmute anything we previously muted if its family now has focus
-            if focused_family and family == focused_family:
+            if matches_focus:
                 if idx in self.auto_muted_indices and is_muted:
                     if run_cmd(["pactl", "set-sink-input-mute", idx, "0"])[0] == 0:
                         self.auto_muted_indices.discard(idx)
-                        unmuted_now.append(f"{idx}:{family}")
+                        unmuted_now.append(idx)
                 continue
 
-            # Mute known media families (Firefox/kiosk, VacuumTube, Steam) when unfocused
-            if family in ("firefox", "vacuumtube", "steam") and not is_muted:
+            if not is_muted:
                 if run_cmd(["pactl", "set-sink-input-mute", idx, "1"])[0] == 0:
                     self.auto_muted_indices.add(idx)
-                    muted_now.append(f"{idx}:{family}")
+                    muted_now.append(idx)
 
         if muted_now or unmuted_now:
             log.info(
-                "focus=%s (%s) muted=%s unmuted=%s",
+                "focus=%s muted=%s unmuted=%s",
                 win_class or "unknown",
-                focused_family or "none",
                 muted_now,
                 unmuted_now,
             )
 
-    async def on_focus_changed(self, new_win_id: str, new_class: str, _new_pid: int | None) -> None:
-        self.last_win_id = new_win_id
-        self.apply_focus_policy(new_win_id, new_class)
+    async def on_focus_changed(self, _new_win_id: str, new_class: str, new_pid: int | None) -> None:
+        self.apply_focus_policy(new_class, new_pid)
 
 
 def get_active_window() -> tuple[str, str, int | None]:
@@ -181,7 +230,7 @@ def get_active_window() -> tuple[str, str, int | None]:
 
 async def main() -> None:
     guard = MediaGuard()
-    log.info("btv-media-guard started (focus-aware MPRIS pause + sink-input mute)")
+    log.info("btv-media-guard started (behavior-based focus guard)")
     prev_state: tuple[str, str] | None = None
     poll_interval = float(os.environ.get("BTV_MEDIA_GUARD_POLL", "0.5"))
 
