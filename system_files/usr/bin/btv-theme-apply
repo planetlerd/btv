@@ -171,12 +171,46 @@ label.btv-caption {{
     kwrite("Colors:Window", "ForegroundNormal", rgb_csv(text_rgb))
     kwrite("Colors:View", "ForegroundNormal", rgb_csv(text_rgb))
 
+    # Ensure Plasma uses the color-scheme-following style and ignores wallpaper accents
+    kwrite("General", "accentColorFromWallpaper", "false")
+    subprocess.run(
+        ["kwriteconfig6", "--file", "plasmarc", "--group", "Theme", "--key", "name", "default"],
+        check=False,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    # Ensure Plasma uses the color-scheme-following style and ignores wallpaper accents
+    kwrite("General", "accentColorFromWallpaper", "false")
+    subprocess.run(
+        ["kwriteconfig6", "--file", "plasmarc", "--group", "Theme", "--key", "name", "default"],
+        check=False,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
     subprocess.run(
         ["plasma-apply-colorscheme", SCHEME_NAME],
         check=False,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
+    # Plasma 6 live-accent quirk: invoke -a twice so plasmashell updates without restart
+    accent_hex = preset["accent"]
+    for _ in range(2):
+        subprocess.run(
+            ["plasma-apply-colorscheme", "-a", accent_hex],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    # Plasma 6 live-accent quirk: invoke -a twice so plasmashell updates without restart
+    accent_hex = preset["accent"]
+    for _ in range(2):
+        subprocess.run(
+            ["plasma-apply-colorscheme", "-a", accent_hex],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
 
     print(f"Applied theme: {preset['name']} ({preset['id']})")
     return 0

@@ -1,29 +1,93 @@
 {
   "default": "bazzite-vapor",
   "presets": [
-    { "id": "bazzite-vapor", "group": "distro", "name": "Bazzite (Vapor)", "subtitle": "Default purple-black & crisp white", "canvas": "#09070d", "card": "#15111e", "text": "#f4f2f8", "accent": "#fafafa", "on_accent": "#09070d" },
-    { "id": "bazzite-ultraviolet", "group": "distro", "name": "Bazzite — Ultraviolet", "subtitle": "True black & electric violet", "canvas": "#000000", "card": "#120b1f", "text": "#f4f2f8", "accent": "#b366ff", "on_accent": "#0a0414" },
-    { "id": "bluefin-azure", "group": "distro", "name": "Bluefin — Azure", "subtitle": "Deep slate & ocean blue", "canvas": "#000000", "card": "#0a121c", "text": "#f2f6fb", "accent": "#4d9fff", "on_accent": "#030a14" },
-    { "id": "aurora-teal", "group": "distro", "name": "Aurora — Teal", "subtitle": "Dark slate & northern cyan", "canvas": "#000000", "card": "#081417", "text": "#f0fbf9", "accent": "#2ef2d6", "on_accent": "#030d0b" },
-    { "id": "steamos-cobalt", "group": "distro", "name": "SteamOS — Cobalt", "subtitle": "Console black & deck blue", "canvas": "#000000", "card": "#0a111a", "text": "#f2f7fc", "accent": "#29b6ff", "on_accent": "#020910" },
-    { "id": "ubuntu-amber", "group": "distro", "name": "Ubuntu — Amber", "subtitle": "Dark aubergine & warm orange", "canvas": "#080407", "card": "#180d14", "text": "#f7f3f5", "accent": "#ff6b2b", "on_accent": "#0a0402" },
-    { "id": "fedora-sky", "group": "distro", "name": "Fedora — Sky", "subtitle": "Deep slate & classic blue", "canvas": "#000000", "card": "#0b121c", "text": "#f2f6fa", "accent": "#5cb8ff", "on_accent": "#040b12" },
-    { "id": "arch-cyan", "group": "distro", "name": "Arch — Cyan", "subtitle": "Steel black & sharp blue", "canvas": "#000000", "card": "#091116", "text": "#f2f7fa", "accent": "#20b4ff", "on_accent": "#020a0f" },
-
-    { "id": "cinema-crimson", "group": "cinema", "name": "Cinema — Crimson", "subtitle": "Pitch black & theater red", "canvas": "#000000", "card": "#120d0d", "text": "#f7f2f2", "accent": "#ff1f2d", "on_accent": "#ffffff" },
-    { "id": "cinema-lime", "group": "cinema", "name": "Cinema — Lime", "subtitle": "Pitch black & neon green", "canvas": "#000000", "card": "#09120d", "text": "#f2f8f4", "accent": "#1eff8e", "on_accent": "#040a06" },
-    { "id": "cinema-cobalt", "group": "cinema", "name": "Cinema — Cobalt", "subtitle": "Deep slate & prime blue", "canvas": "#000000", "card": "#091018", "text": "#f2f6fc", "accent": "#1e90ff", "on_accent": "#04080e" },
-    { "id": "cinema-cyan", "group": "cinema", "name": "Cinema — Cyan", "subtitle": "Midnight navy & glowing cyan", "canvas": "#00040f", "card": "#0a1226", "text": "#f0fbfb", "accent": "#2cf5eb", "on_accent": "#040b14" },
-    { "id": "cinema-violet", "group": "cinema", "name": "Cinema — Violet", "subtitle": "Charcoal & live purple", "canvas": "#000000", "card": "#100b17", "text": "#f5f2fa", "accent": "#a855ff", "on_accent": "#ffffff" },
-    { "id": "cinema-scarlet", "group": "cinema", "name": "Cinema — Scarlet", "subtitle": "Minimal black & video red", "canvas": "#000000", "card": "#121212", "text": "#f6f6f6", "accent": "#ff2e2e", "on_accent": "#ffffff" },
-    { "id": "cinema-emerald", "group": "cinema", "name": "Cinema — Emerald", "subtitle": "Studio black & audio green", "canvas": "#000000", "card": "#0b120e", "text": "#f2f8f4", "accent": "#22ef6c", "on_accent": "#030a05" },
-
-    { "id": "device-violet", "group": "device", "name": "Device — Violet", "subtitle": "Streaming-box purple & black", "canvas": "#000000", "card": "#120919", "text": "#f5f2fa", "accent": "#8f44fd", "on_accent": "#ffffff" },
-    { "id": "device-ember", "group": "device", "name": "Device — Ember", "subtitle": "Stick charcoal & warm orange", "canvas": "#000000", "card": "#140b06", "text": "#f8f4f1", "accent": "#ff5a14", "on_accent": "#0a0402" },
-    { "id": "device-monolith", "group": "device", "name": "Device — Monolith", "subtitle": "Pure black & crisp white", "canvas": "#000000", "card": "#1c1c1e", "text": "#f5f5f7", "accent": "#ffffff", "on_accent": "#000000" },
-    { "id": "device-slate", "group": "device", "name": "Device — Slate", "subtitle": "Dark TV slate & sky blue", "canvas": "#000000", "card": "#111318", "text": "#f2f4f8", "accent": "#8ab4f8", "on_accent": "#08101c" },
-    { "id": "device-lime", "group": "device", "name": "Device — Lime", "subtitle": "Set-top black & electric lime", "canvas": "#000000", "card": "#0a1207", "text": "#f4f8f1", "accent": "#76b900", "on_accent": "#050a02" },
-    { "id": "device-emerald", "group": "device", "name": "Device — Emerald", "subtitle": "Console black & vivid green", "canvas": "#000000", "card": "#0b120c", "text": "#f2f8f3", "accent": "#10a810", "on_accent": "#ffffff" },
-    { "id": "device-sapphire", "group": "device", "name": "Device — Sapphire", "subtitle": "Console navy & electric blue", "canvas": "#00030a", "card": "#091124", "text": "#f2f6fc", "accent": "#0070d1", "on_accent": "#ffffff" }
+    {
+      "id": "bazzite-vapor",
+      "group": "distro",
+      "name": "Bazzite (Vapor)",
+      "subtitle": "Default Bazzite palette",
+      "canvas": "#09070d",
+      "card": "#15111e",
+      "text": "#f4f2f8",
+      "accent": "#fafafa",
+      "on_accent": "#09070d"
+    },
+    {
+      "id": "bazzite-ultraviolet",
+      "group": "distro",
+      "name": "Bazzite \u2014 Ultraviolet",
+      "subtitle": "OLED \u00b7 True-black Bazzite palette",
+      "canvas": "#000000",
+      "card": "#120b1f",
+      "text": "#f4f2f8",
+      "accent": "#b366ff",
+      "on_accent": "#0a0414"
+    },
+    {
+      "id": "cinema-crimson",
+      "group": "cinema",
+      "name": "Cinema \u2014 Crimson",
+      "subtitle": "OLED \u00b7 Inspired by Netflix",
+      "canvas": "#000000",
+      "card": "#120d0d",
+      "text": "#f7f2f2",
+      "accent": "#ff1f2d",
+      "on_accent": "#ffffff"
+    },
+    {
+      "id": "device-ember",
+      "group": "device",
+      "name": "Device \u2014 Ember",
+      "subtitle": "OLED \u00b7 Inspired by Fire TV",
+      "canvas": "#000000",
+      "card": "#140b06",
+      "text": "#f8f4f1",
+      "accent": "#ff5a14",
+      "on_accent": "#0a0402"
+    },
+    {
+      "id": "device-monolith",
+      "group": "device",
+      "name": "Device \u2014 Monolith",
+      "subtitle": "OLED \u00b7 Inspired by Apple TV",
+      "canvas": "#000000",
+      "card": "#1c1c1e",
+      "text": "#f5f5f7",
+      "accent": "#ffffff",
+      "on_accent": "#000000"
+    },
+    {
+      "id": "device-violet",
+      "group": "device",
+      "name": "Device \u2014 Violet",
+      "subtitle": "OLED \u00b7 Inspired by Roku",
+      "canvas": "#000000",
+      "card": "#120919",
+      "text": "#f5f2fa",
+      "accent": "#9b26ff",
+      "on_accent": "#ffffff"
+    },
+    {
+      "id": "device-lime",
+      "group": "device",
+      "name": "Device \u2014 Lime",
+      "subtitle": "OLED \u00b7 Inspired by Nvidia Shield",
+      "canvas": "#000000",
+      "card": "#0a1207",
+      "text": "#f4f8f1",
+      "accent": "#76b900",
+      "on_accent": "#050a02"
+    },
+    {
+      "id": "device-slate",
+      "group": "device",
+      "name": "Device \u2014 Slate",
+      "subtitle": "OLED \u00b7 Inspired by Google TV",
+      "canvas": "#000000",
+      "card": "#111318",
+      "text": "#f2f4f8",
+      "accent": "#4d9fff",
+      "on_accent": "#08101c"
+    }
   ]
 }
